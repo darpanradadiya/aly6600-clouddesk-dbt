@@ -1,0 +1,17 @@
+version: 2
+
+# Raw CloudDesk tables, loaded as CSV into BigQuery with dates kept as text.
+# Only the staging layer reads from these, through the source() function.
+sources:
+  - name: clouddesk_raw
+    database: aly6600-lab-1
+    schema: aly6600_mp2_raw
+    tables:
+      - name: accounts
+        description: One row per customer account.
+      - name: subscriptions
+        description: One row per subscription. Plan, seats and MRR can change over time.
+      - name: users
+        description: One row per user inside an account.
+      - name: tickets
+        description: One row per support ticket.

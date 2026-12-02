@@ -1,0 +1,22 @@
+# SCD Type 2 snapshot of subscriptions.
+#
+# Strategy: CHECK, not timestamp.
+# The timestamp strategy trusts updated_at. In this data, 8 of 70 subscriptions
+# have updated_at earlier than started_at, so updated_at cannot be trusted.
+# The check strategy compares the business columns directly instead.
+#
+# Built on stg_subscriptions, not the raw table. Raw status has casing noise
+# (active / Active). Snapshotting raw would record a fake "change" if only the
+# casing changed. Staging removes that noise first.
+snapshots:
+  - name: snap_subscriptions
+    relation: ref('stg_subscriptions')
+    description: >
+      History of every subscription. A new row is added each time plan, seats,
+      mrr or status changes. dbt_valid_from and dbt_valid_to give the dates
+      each version was true.
+    config:
+      schema: snapshots
+      unique_key: subscription_id
+      strategy: check
+      check_cols: ['plan', 'seats', 'mrr', 'status']

@@ -1,0 +1,99 @@
+version: 2
+
+models:
+  - name: stg_accounts
+    description: One row per account. Text dates cast, NULL industry and region set to Unknown.
+    columns:
+      - name: account_id
+        description: Natural key of the account.
+        data_tests:
+          # UNIQUE: every downstream join to accounts uses account_id.
+          # A duplicate would copy each subscription, user and ticket row
+          # in int_account_summary, so active_mrr and user_count in
+          # dim_account would be doubled for that account.
+          - unique
+          # NOT NULL: a NULL account_id cannot join to anything.
+          # Its subscriptions and users would silently drop out of
+          # dim_account totals.
+          - not_null
+
+  - name: stg_subscriptions
+    description: One row per subscription. Status casing fixed, MRR outliers flagged.
+    columns:
+      - name: subscription_id
+        data_tests:
+          # UNIQUE: subscription_id is the unique_key of the SCD2 snapshot.
+          # A duplicate would make dbt snapshot fail or record two
+          # conflicting histories for one subscription.
+          - unique
+          - not_null
+      - name: status
+        data_tests:
+          # ACCEPTED VALUES: raw status mixes active / Active / churned.
+          # int_account_summary counts status = 'active'. If "Active"
+          # slipped through, 20 active subscriptions would be missed and
+          # their MRR would vanish from active_mrr in dim_account.
+          - accepted_values:
+              arguments:
+                values: ['active', 'churned']
+      - name: account_id
+        data_tests:
+          # RELATIONSHIPS: every subscription must belong to a real account.
+          # An orphan would be dropped by the left join from accounts in
+          # int_account_summary, so its revenue would disappear silently.
+          - relationships:
+              arguments:
+                to: ref('stg_accounts')
+                field: account_id
+
+  - name: stg_users
+    description: One row per user. Email lowercased, role casing fixed.
+    columns:
+      - name: user_id
+        data_tests:
+          - unique
+          - not_null
+      - name: email
+        data_tests:
+          # UNIQUE: one email should be one login. A duplicate email means
+          # one person is counted twice in user_count in dim_account,
+          # which overstates seats in use for that account.
+          - unique
+      - name: role
+        data_tests:
+          # ACCEPTED VALUES: raw role mixes admin / Admin.
+          # admin_count in dim_account counts role = 'admin'. Without the
+          # fix, 74 admins would be missed.
+          - accepted_values:
+              arguments:
+                values: ['admin', 'member', 'viewer']
+
+  - name: stg_tickets
+    description: One row per ticket. Priority and status casing fixed. closed_at NULL while open.
+    columns:
+      - name: ticket_id
+        data_tests:
+          - unique
+          - not_null
+      - name: opened_at
+        data_tests:
+          # NOT NULL: opened_at is the start of resolution time and the
+          # source of opened_date_key. A NULL would give the ticket no date
+          # in fct_tickets and drop it from any trend by month.
+          - not_null
+      - name: priority
+        data_tests:
+          # ACCEPTED VALUES: raw priority mixes High / high / URGENT.
+          # Without the fix, a report by priority in fct_tickets would show
+          # "High" and "high" as two groups, splitting 242 tickets.
+          - accepted_values:
+              arguments:
+                values: ['Low', 'Medium', 'High', 'Urgent']
+      - name: status
+        data_tests:
+          # ACCEPTED VALUES: is_closed in int_tickets_enriched checks for
+          # 'closed' and 'resolved'. 149 raw rows say "Closed". If they
+          # slipped through, they would count as open tickets.
+          - accepted_values:
+              arguments:
+                values: ['open', 'closed', 'resolved']

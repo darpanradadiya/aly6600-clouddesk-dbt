@@ -1,0 +1,55 @@
+version: 2
+
+models:
+  - name: dim_account
+    description: Account dimension. One row per account with status, revenue and user counts.
+    columns:
+      - name: account_id
+        description: Primary key. Joins to fct_tickets.account_id.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_status
+        data_tests:
+          # ACCEPTED VALUES: the CASE in int_account_summary must only
+          # produce these three labels. A new label would appear as an
+          # unexpected slice in any churn report built on dim_account.
+          - accepted_values:
+              arguments:
+                values: ['Active', 'Churned', 'No subscription']
+
+  - name: dim_date
+    description: Date dimension. One row per day covering every ticket date.
+    columns:
+      - name: date_key
+        data_tests:
+          - unique
+          - not_null
+
+  - name: fct_tickets
+    description: Ticket fact. Grain = one row per support ticket.
+    columns:
+      - name: ticket_id
+        data_tests:
+          # UNIQUE + NOT NULL: this is the grain. A duplicate would count
+          # one ticket twice in ticket_count and in every average.
+          - unique
+          - not_null
+      - name: account_id
+        data_tests:
+          # RELATIONSHIPS: every ticket must find its account in dim_account.
+          # A broken key would drop the ticket from any report sliced by
+          # industry or region, so ticket volume per segment would be low.
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_id
+      - name: opened_date_key
+        data_tests:
+          - not_null
+          # RELATIONSHIPS: every opened date must exist in dim_date.
+          # A missing date would drop the ticket from monthly trends.
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key

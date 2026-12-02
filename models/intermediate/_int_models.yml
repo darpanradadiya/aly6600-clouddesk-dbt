@@ -1,0 +1,21 @@
+version: 2
+
+models:
+  - name: int_tickets_enriched
+    description: One row per ticket with is_closed, dates and resolution_hours derived.
+    columns:
+      - name: ticket_id
+        data_tests:
+          # UNIQUE: proves no join or reshaping here created duplicate
+          # tickets before the fact is built.
+          - unique
+
+  - name: int_account_summary
+    description: One row per account. Subscriptions and users rolled up and joined to accounts.
+    columns:
+      - name: account_id
+        data_tests:
+          # UNIQUE: the two rollups must each return one row per account.
+          # If a rollup were missing its GROUP BY, the joins would fan out
+          # and every account total in dim_account would be multiplied.
+          - unique
